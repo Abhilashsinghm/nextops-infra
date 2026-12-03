@@ -12,6 +12,13 @@ resource "azurerm_network_interface" "nic" {
   }
 }
 
+resource "azurerm_network_interface_security_group_association" "nsg_attach" {
+  for_each = var.vms
+
+  network_interface_id      = azurerm_network_interface.nic[each.key].id
+  network_security_group_id = var.nsg_ids[each.key]
+}
+
 resource "azurerm_linux_virtual_machine" "vm" {
   for_each                        = var.vms
   name                            = each.value.vm_name

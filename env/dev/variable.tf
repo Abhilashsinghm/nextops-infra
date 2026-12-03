@@ -9,3 +9,5 @@ variable "pips" {}
 variable "vms" {}
 
 variable "kv" {}
+
+variable "nsg" {}
