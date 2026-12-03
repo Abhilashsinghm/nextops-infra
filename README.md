@@ -6,23 +6,30 @@ This repository contains the Infrastructure as Code (IaC) implementation for the
 
 The infrastructure is provisioned using Terraform with a modular architecture and deployed through Azure DevOps CI/CD pipelines. The solution includes networking, security, Key Vault integration, virtual machines, and reusable Terraform modules.
 
-## Architecture Components
+## Deployment Architecture
 
-Azure DevOps Pipeline
-        │
-        ▼
-    Terraform
-        │
-        ▼
- Azure Infrastructure
-        │
- ┌──────┼─────────┐
- ▼      ▼         ▼
-VNet  Key Vault  NSGs
- │
- ├─ Frontend VM
- ├─ Backend VM
- └─ DB Subnet
+```text
+Azure DevOps
+     │
+     ▼
+Terraform Pipeline
+     │
+     ▼
+Resource Group
+     │
+     ├── Virtual Network
+     │      ├── FE Subnet
+     │      ├── BE Subnet
+     │      └── DB Subnet
+     │
+     ├── Key Vault
+     │      └── VM Password Secret
+     │
+     ├── FE VM
+     └── BE VM
+```
+
+
 
 ## Architecture Components
 
