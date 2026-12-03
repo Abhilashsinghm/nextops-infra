@@ -102,5 +102,20 @@ kv = {
     sku_name                   = "standard"
     purge_protection_enabled   = false
     soft_delete_retention_days = 7
+    rbac_authorization_enabled = true
+  }
+}
+
+nsg = {
+  vm1 = {
+    name                = "FE-NSG"
+    location            = "central India"
+    resource_group_name = "rg-dev-nextops"
+  }
+
+  vm2 = {
+    name                = "BE-NSG"
+    location            = "central India"
+    resource_group_name = "rg-dev-nextops"
   }
 }

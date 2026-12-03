@@ -10,5 +10,7 @@ resource "azurerm_key_vault" "kv" {
   sku_name                   = each.value.sku_name
   purge_protection_enabled   = each.value.purge_protection_enabled
   soft_delete_retention_days = each.value.soft_delete_retention_days
+  rbac_authorization_enabled  = each.value.rbac_authorization_enabled
+
 }
 

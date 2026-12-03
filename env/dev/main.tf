@@ -22,9 +22,10 @@ module "public_ip" {
 }
 
 module "virtual_machine" {
-  depends_on = [module.subnet, module.public_ip]
+  depends_on = [module.subnet, module.public_ip, module.nsg]
   source     = "../../modules/azurerm_Linux_virtual_machine"
   vms        = var.vms
+  nsg_ids    = module.nsg.nsg_ids
 }
 
 module "keyvault" {
@@ -34,4 +35,10 @@ module "keyvault" {
 
   kv = var.kv
 
+}
+
+module "nsg" {
+  depends_on = [module.resource_group]
+  source     = "../../modules/azurerm_nsg"
+  nsg        = var.nsg
 }
