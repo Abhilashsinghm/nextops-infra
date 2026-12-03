@@ -8,6 +8,24 @@ The infrastructure is provisioned using Terraform with a modular architecture an
 
 ## Architecture Components
 
+Azure DevOps Pipeline
+        │
+        ▼
+    Terraform
+        │
+        ▼
+ Azure Infrastructure
+        │
+ ┌──────┼─────────┐
+ ▼      ▼         ▼
+VNet  Key Vault  NSGs
+ │
+ ├─ Frontend VM
+ ├─ Backend VM
+ └─ DB Subnet
+
+## Architecture Components
+
 The deployment provisions the following Azure resources:
 
 - Resource Groups
