@@ -1,175 +1,87 @@
-# NextOps Infrastructure Automation using Terraform & Azure DevOps
+# NextOps Azure Infrastructure Automation (Terraform + DevSecOps CI/CD)
 
-## Overview
+[![Terraform DevSecOps CI](https://github.com/Abhilashsinghm/nextops-infra/actions/workflows/terraform-ci.yml/badge.svg)](https://github.com/Abhilashsinghm/nextops-infra/actions/workflows/terraform-ci.yml)
 
-This repository contains the Infrastructure as Code (IaC) implementation for the NextOps application deployment on Microsoft Azure.
+Production-oriented, modular **Terraform** Infrastructure as Code (IaC) for provisioning a segmented, least-privilege **Microsoft Azure** workload environment with **Azure DevOps** and **GitHub Actions** DevSecOps pipelines.
 
-The infrastructure is provisioned using Terraform with a modular architecture and deployed through Azure DevOps CI/CD pipelines. The solution includes networking, security, Key Vault integration, virtual machines, and reusable Terraform modules.
+---
 
-## Deployment Architecture
+## Architecture Overview
 
 ```text
-Azure DevOps
-     │
-     ▼
-Terraform Pipeline
-     │
-     ▼
-Resource Group
-     │
-     ├── Virtual Network
-     │      ├── FE Subnet
-     │      ├── BE Subnet
-     │      └── DB Subnet
-     │
-     ├── Key Vault
-     │      └── VM Password Secret
-     │
-     ├── FE VM
-     └── BE VM
+GitHub Actions / Azure DevOps
+  ├── Security & Lint Gates (parallel): tfsec / Trivy + TFLint + Gitleaks
+  ├── Terraform fmt -check + validate + plan (-out=tfplan)
+  ├── Manual Approval Gate (main branch)
+  └── Terraform apply (reviewed tfplan artifact)
+         │
+         ▼
+Azure Resource Group (rg-dev-nextops)
+  ├── Virtual Network (10.0.0.0/16)
+  │     ├── FE-subnet (10.0.1.0/24) ── FE-NSG (443 from Internet, 22 from Bastion only) ── FE-VM
+  │     ├── BE-subnet (10.0.2.0/24) ── BE-NSG (8000 from FE-subnet, 22 from Bastion only) ── BE-VM (No Public IP)
+  │     ├── DB-subnet (10.0.3.0/24) ── Reserved private data tier
+  │     └── AzureBastionSubnet (10.0.4.0/26)
+  └── Azure Key Vault (RBAC enabled, Purge Protection enabled, Network ACL Deny)
 ```
 
+---
 
+## Key Engineering & Security Practices
 
-## Architecture Components
+- **Zero Internet-Exposed SSH:** Port `22` is restricted solely to `AzureBastionSubnet` (`10.0.4.0/26`).
+- **Private Backend Tier:** `BE-VM` is provisioned with no Public IP and accepts traffic exclusively from `FE-subnet`.
+- **Key Vault Hardening:** RBAC authorization, 90-day soft delete retention, purge protection, and default-deny network ACLs.
+- **Strictly Typed Reusable Modules:** Every module enforces `required_version`, `required_providers`, typed `variable.tf` contracts with `validation` blocks, and explicit `output.tf` exports.
+- **Immutable Plan-to-Apply Pipeline:** `azure-pipelines.yml` publishes the exact `tfplan` artifact after security scans and applies that reviewed artifact post-approval.
+- **Architecture Decision Record:** See [ADR-001](docs/ADR-001-zero-trust-networking.md).
 
-The deployment provisions the following Azure resources:
-
-- Resource Groups
-- Virtual Network (VNet)
-- Frontend, Backend and Database Subnets
-- Network Security Groups (NSG)
-- Public IP Addresses
-- Azure Key Vault
-- Linux Virtual Machines
-- Network Interfaces (NICs)
+---
 
 ## Repository Structure
 
 ```text
 nextops-infra/
-│
-├── azure-pipelines.yml
-├── modules/
-│   ├── azure_keyvault/
-│   ├── azurerm_Linux_virtual_machine/
-│   ├── azurerm_nsg/
-│   ├── azurerm_public_ip/
-│   ├── azurerm_resource_group/
-│   ├── azurerm_subnet/
-│   └── azurerm_virtual_network/
-│
-└── env/
-    └── dev/
-        ├── main.tf
-        ├── provider.tf
-        ├── variable.tf
-        └── terraform.tfvars
+├── .github/workflows/
+│   └── terraform-ci.yml               # GitHub Actions: fmt, validate, tflint, Trivy, Gitleaks
+├── azure-pipelines.yml                # Multi-stage Azure DevOps CI/CD with approval gate
+├── docs/
+│   └── ADR-001-zero-trust-networking.md
+├── env/dev/
+│   ├── backend.hcl.example            # Partial AzureRM remote state configuration
+│   ├── main.tf
+│   ├── provider.tf
+│   ├── terraform.tfvars
+│   └── variable.tf
+└── modules/
+    ├── azurerm_key_vault/
+    ├── azurerm_linux_virtual_machine/
+    ├── azurerm_nsg/
+    ├── azurerm_public_ip/
+    ├── azurerm_resource_group/
+    ├── azurerm_subnet/
+    └── azurerm_virtual_network/
 ```
 
-## Prerequisites
+---
 
-Before running the deployment, ensure the following prerequisites are available:
-
-- Azure Subscription
-- Azure CLI
-- Terraform
-- Azure DevOps Project
-- Azure DevOps Service Connection
-- Remote Terraform Backend Storage Account
-
-## Remote State Configuration
-
-Create the following resources manually before executing Terraform:
-
-```text
-Resource Group  : storage-account-rg
-Storage Account : locker30091994
-Container       : tfstate
-```
-
-These resources are used to maintain the remote Terraform state file.
-
-## Key Vault Preparation
-
-Before running the Azure DevOps pipeline:
-
-### Step 1: Create Key Vault
+## Local Usage
 
 ```bash
-terraform apply -target="module.keyvault"
-```
+cd env/dev
 
-### Step 2: Create Secret
+# Initialize with partial remote backend configuration
+cp backend.hcl.example backend.hcl
+terraform init -backend-config=backend.hcl
 
-Create the VM administrator password secret manually.
-
-```bash
-az keyvault secret set \
-  --vault-name kv-dev-nextops001 \
-  --name vm-admin-password \
-  --value "<password>"
-```
-
-### Step 3: Assign Permissions
-
-#### User Permissions
-
-- Owner / Contributor on Subscription
-- Key Vault Administrator on Key Vault
-
-#### Azure DevOps Service Connection Permissions
-
-- Contributor on Subscription
-- Key Vault Secrets User on Key Vault
-
-> Note: Key Vault Reader role is not sufficient because Terraform needs permission to read secret values.
-
-## Deployment Workflow
-
-### Initialize Terraform
-
-```bash
-terraform init
-```
-
-### Validate Configuration
-
-```bash
+# Format, validate, and preview changes
+terraform fmt -check -recursive
 terraform validate
+terraform plan -var="admin_ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)"
 ```
 
-### Generate Execution Plan
-
-```bash
-terraform plan
-```
-
-### Deploy Infrastructure
-
-```bash
-terraform apply
-```
-
-Alternatively, infrastructure can be deployed through the Azure DevOps pipeline.
-
-## Azure DevOps Pipeline Stages
-
-1. Terraform Init
-2. Terraform Validate
-3. Terraform Plan
-4. Terraform Apply
-
-## Security Implementation
-
-- Secrets stored in Azure Key Vault
-- No hardcoded passwords
-- RBAC-based access control
-- Separate NSGs for Frontend and Backend tiers
-- Controlled inbound access through security rules
+---
 
 ## Author
 
-**Abhilash Singh**
-
-Senior DevOps Engineer | Azure Cloud | Terraform | CI/CD | DevSecOps
+**Abhilash Singh** — Senior Azure Cloud & DevSecOps Engineer
